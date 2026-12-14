@@ -149,7 +149,7 @@ class Client {
     value?: number,
     sampling?: number,
   ): string {
-    const val = Types.counter === type ? value || 1 : value;
+    const val = Types.counter === type && value !== 0 ? value || 1 : value;
 
     let metric = `${this.namespace + key}:${val}|${type}`;
     if (sampling && (Types.timing === type || Types.counter === type)) {
@@ -181,23 +181,24 @@ class Client {
     this.flush();
   }
 
-  protected push(string: string) {
-    const chunk = this.buffer.data === "" ? string : `\n${string}`;
-    const l = Buffer.byteLength(chunk);
-    if (l + this.buffer.length > this.bufferSize) {
+  protected push(metric: string) {
+    const bytes = Buffer.byteLength(metric);
+    const separatorBytes = this.buffer.length === 0 ? 0 : 1;
+    if (this.buffer.length + separatorBytes + bytes > this.bufferSize) {
       this.flush();
     }
     if (!this.timeoutActive) {
       this.refreshTimeout();
     }
-    this.buffer.data += chunk;
-    this.buffer.length += l;
+    const separator = this.buffer.length === 0 ? "" : "\n";
+    this.buffer.data += separator + metric;
+    this.buffer.length += separator.length + bytes;
   }
   /**
    * Flush the buffer batch
    */
   protected flush() {
-    this.send(this.buffer.data);
+    if (this.buffer.data) this.send(this.buffer.data);
     this.buffer.length = 0;
     this.buffer.data = "";
   }
